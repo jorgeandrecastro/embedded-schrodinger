@@ -10,7 +10,7 @@ checksum = "00ae011bd9ea525b94670f670718cc5d9e19c84168ea55350a52416badc142a9"
 
 [[package]]
 name = "embedded-schrodinger"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "embedded-f32-sqrt",
 ]
