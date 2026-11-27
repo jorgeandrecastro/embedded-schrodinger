@@ -1,10 +1,10 @@
 [package]
 name = "embedded-schrodinger"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 authors = ["Jorge Andre Castro <georgeandrec@gmail.com>"]
 description = "One-dimensional Schrödinger equation solver in no_std without libm"
-license = "GPL-2.0-only"
+license = "MIT OR Apache-2.0"
 repository = "https://github.com/jorgeandrecastro/embedded-schrodinger"
 keywords = ["schrodinger", "physics", "no-std", "embedded", "quantum"]
 categories = ["science", "no-std", "embedded"]
