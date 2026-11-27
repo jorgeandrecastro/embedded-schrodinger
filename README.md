@@ -1,97 +1,102 @@
 # embedded-schrodinger
-[![License: GPL-2.0](https://img.shields.io/badge/License-GPL--2.0-blue.svg)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html)
+
 [![no_std](https://img.shields.io/badge/no__std-✓-green)](https://docs.rust-embedded.org/book/intro/no-std.html)
 [![no libm](https://img.shields.io/badge/libm-✗-red)](https://crates.io/crates/libm)
-
-Solveur de l'**équation de Schrödinger indépendante du temps en 1D** conçu
-pour les systèmes **embarqués** (`no_std`, sans `libm`, sans liaison C,
-sans `unsafe`).
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT%20or%20Apache--2.0-blue.svg)](https://opensource.org/licenses/MIT)
+[![docs.rs](https://docs.rs/rp2350-linker/badge.svg)](https://docs.rs/rp2350-linker)
+A solver for the **one-dimensional time-independent Schrödinger equation**,
+designed for **embedded systems** (`no_std`, no `libm`, no C bindings,
+and no `unsafe`).
 
 ---
 
-## Méthode numérique
+## Numerical method
 
-La résolution repose sur la **méthode de tir** (*shooting method*) :
+The solver uses the **shooting method**:
 
-1. Pour une énergie candidate `E`, la fonction d'onde `ψ` est propagée de
-   gauche à droite via la relation de récurrence des **différences finies centrées** :
+1. For a candidate energy `E`, the wavefunction `ψ` is propagated from left
+   to right using the **centered finite-difference** recurrence relation:
 ```text
    ψᵢ₊₁ = 2ψᵢ − ψᵢ₋₁ − (2m·dx²/ħ²)(E − V(xᵢ))ψᵢ
 ```
-2. Une **dichotomie binaire** (30 itérations) ajuste `E` jusqu'à ce que
-   `ψ(xₙ) ≈ 0` (condition aux limites du puits infini).
-   La logique de signe est la suivante :
-   - `ψ(xₙ) > 0` → `E` est trop faible → on relève `e_min`
-   - `ψ(xₙ) < 0` → `E` est trop élevé → on abaisse `e_max`
-3. La fonction d'onde convergée est **normalisée** : `∫|ψ|² dx = 1`.
+2. A **binary search** (30 iterations) adjusts `E` until `ψ(xₙ) ≈ 0`
+   (the infinite-well boundary condition).
+   The sign convention is:
+   - `ψ(xₙ) > 0` → `E` is too low → increase `e_min`
+   - `ψ(xₙ) < 0` → `E` is too high → decrease `e_max`
+3. The converged wavefunction is **normalized**: `∫|ψ|² dx = 1`.
 
 ---
 
-## Caractéristiques
+## Features
 
-| Propriété         | Valeur                                         |
+| Property          | Value                                          |
 |-------------------|------------------------------------------------|
-| `no_std`          | ✅ oui                                         |
-| `libm`            | ❌ aucun recours                               |
-| Liaison C         | ❌ aucune                                      |
+| `no_std`          | ✅ yes                                         |
+| `libm`            | ❌ not used                                    |
+| C bindings        | ❌ none                                        |
 | `unsafe`          | ❌ `#![forbid(unsafe_code)]`                   |
-| Racine carrée     | Newton-Raphson via `embedded-f32-sqrt`         |
-| Précision         | `f32` (IEEE 754 simple précision)              |
-| Cibles validées   | Cortex-M33, Cortex-M4F et hôte                |
+| Square root       | Newton-Raphson via `embedded-f32-sqrt`         |
+| Precision         | `f32` (IEEE 754 single precision)              |
+| Validated targets | Cortex-M33, Cortex-M4F, and host               |
 
 ---
 
-## Installation
+## Install
 
-Dans votre `Cargo.toml` :
+In your `Cargo.toml`:
 
 ```toml
 [dependencies]
-embedded-schrodinger = "0.1"
+embedded-schrodinger = "0.2"
 ```
 
 ---
 
-## Exemple rapide
+## Quick example
 
 ```rust
 use embedded_schrodinger::SchrodingerSolver;
 
 const N: usize = 200;
 
-// Puits de potentiel infini (V = 0 à l'intérieur)
+// Infinite potential well (V = 0 inside)
 let potential = [0.0f32; N];
 
-// Unités atomiques : ħ = 1, m = 1, dx = L/N avec L = 1
+// Atomic units: ħ = 1, m = 1, dx = L/N with L = 1
 let solver = SchrodingerSolver::new(potential, 1.0 / N as f32, 1.0, 1.0);
 
 let mut psi = [0.0f32; N];
 let energy = solver
     .find_eigenstate(1.0, 15.0, &mut psi)
-    .expect("Aucune solution dans l'intervalle donné");
+    .expect("No solution found in the given interval");
 
-// E₁ = π²/2 ≈ 4.935 en unités atomiques pour L = 1
-println!("Énergie fondamentale : {:.4}", energy);
+// E₁ = π²/2 ≈ 4.935 in atomic units for L = 1
+println!("Ground-state energy: {:.4}", energy);
 ```
 
 ---
 
-## Dépendances
+## Dependencies
 
-| Crate               | Rôle                                         |
+| Crate               | Purpose                                      |
 |---------------------|----------------------------------------------|
-| `embedded-f32-sqrt` | Racine carrée `f32` Newton-Raphson, `no_std` |
+| `embedded-f32-sqrt` | `f32` Newton-Raphson square root, `no_std`   |
 
-Aucune autre dépendance. Aucun accès au système d'exploitation.
+No other dependencies. No operating system access.
 
 ---
 
-## Licence
+## 🛡️ License
 
-Ce logiciel est distribué sous les termes de la **GNU General Public License
-version 2** (GPL-2.0-only).
+Licensed under either of:
 
-Voir [https://www.gnu.org/licenses/old-licenses/gpl-2.0.html](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html)
-pour le texte complet de la licence.
+    MIT license (http://opensource.org/licenses/MIT)
 
-**Copyright (C) 2025  Jorge Andre Castro.**
+    Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+
+at your option.
+
+## 🦅 About
+
+Developed by Jorge Andre Castro.

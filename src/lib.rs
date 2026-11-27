@@ -1,14 +1,5 @@
-// SPDX-License-Identifier: GPL-2.0-only
+
 // Copyright (C) 2025 Jorge Andre Castro
-//
-// This program is free software; you can redistribute it and/or modify it
-// under the terms of the GNU General Public License version 2 as published
-// by the Free Software Foundation.
-//
-// This program is distributed in the hope that it will be useful, but
-// WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
-// or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License
-// for more details.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -16,62 +7,62 @@
 
 use embedded_f32_sqrt::sqrt;
 
-/// Solveur de l'équation de Schrödinger **indépendante du temps en 1D**.
+/// Solver for the **one-dimensional time-independent Schrödinger equation**.
 ///
-/// La résolution est basée sur la **méthode de tir** (*shooting method*)
-/// combinée à une dichotomie binaire de 30 itérations.
+/// The solution uses the **shooting method** combined with a 30-iteration
+/// binary search.
 ///
-/// L'implémentation est entièrement `no_std`, sans `libm` ni liaison C.
-/// Toute opération de racine carrée est déléguée à
-/// [`embedded-f32-sqrt`](https://docs.rs/embedded-f32-sqrt), qui utilise
-/// l'algorithme de Newton-Raphson sur `f32` IEEE 754.
+/// The implementation is entirely `no_std`, with no `libm` or C bindings.
+/// All square-root operations are delegated to
+/// [`embedded-f32-sqrt`](https://docs.rs/embedded-f32-sqrt), which uses
+/// the Newton-Raphson algorithm on IEEE 754 `f32`.
 ///
-/// # Paramètre générique
+/// # Const generic parameter
 ///
-/// `N` : nombre de points de la grille spatiale (doit être ≥ 3).
+/// `N`: number of points in the spatial grid (must be ≥ 3).
 ///
-/// # Exemple
+/// # Example
 ///
 /// ```rust
 /// use embedded_schrodinger::SchrodingerSolver;
 ///
 /// const N: usize = 100;
 ///
-/// // Puits de potentiel infini (V = 0 à l'intérieur)
+/// // Infinite potential well (V = 0 inside)
 /// let potential = [0.0f32; N];
 ///
-/// // Unités atomiques : ħ = 1, m = 1, dx = 0.01
+/// // Atomic units: ħ = 1, m = 1, dx = 0.01
 /// let solver = SchrodingerSolver::new(potential, 0.01, 1.0, 1.0);
 ///
 /// let mut psi = [0.0f32; N];
 /// let energy = solver.find_eigenstate(0.1, 20.0, &mut psi)
-///     .expect("Pas de solution trouvée dans l'intervalle donné");
+///     .expect("No solution found in the given interval");
 ///
-/// // En unités atomiques, E₁ ≈ π²/2 ≈ 4.935 pour L = 1 (N·dx = 1.0)
+/// // In atomic units, E₁ ≈ π²/2 ≈ 4.935 for L = 1 (N·dx = 1.0)
 /// assert!((energy - 4.935).abs() < 0.5);
 /// ```
 pub struct SchrodingerSolver<const N: usize> {
-    /// Tableau du potentiel discret `V(xᵢ)` sur la grille spatiale.
+    /// Discrete potential values `V(xᵢ)` on the spatial grid.
     pub potential: [f32; N],
-    /// Pas spatial `dx` (en mètres ou en unités réduites selon le système).
+    /// Spatial step `dx` (in meters or reduced units, depending on the system).
     pub dx: f32,
-    /// Constante de Planck réduite `ħ` (en J·s ou unités réduites).
+    /// Reduced Planck constant `ħ` (in J·s or reduced units).
     pub hbar: f32,
-    /// Masse de la particule `m` (en kg ou unités réduites).
+    /// Particle mass `m` (in kg or reduced units).
     pub mass: f32,
 }
 
 impl<const N: usize> SchrodingerSolver<N> {
-    /// Crée un nouveau solveur.
+    /// Creates a new solver.
     ///
     /// # Arguments
     ///
-    /// - `potential` — valeurs de `V(xᵢ)` aux `N` points de la grille.
-    /// - `dx`        — pas spatial uniforme.
-    /// - `hbar`      — constante de Planck réduite `ħ`.
-    /// - `mass`      — masse de la particule.
+    /// - `potential` — values of `V(xᵢ)` at the `N` grid points.
+    /// - `dx`        — uniform spatial step.
+    /// - `hbar`      — reduced Planck constant `ħ`.
+    /// - `mass`      — particle mass.
     ///
-    /// # Exemple
+    /// # Example
     ///
     /// ```rust
     /// use embedded_schrodinger::SchrodingerSolver;
@@ -82,27 +73,27 @@ impl<const N: usize> SchrodingerSolver<N> {
         Self { potential, dx, hbar, mass }
     }
 
-    /// Intègre la fonction d'onde de **gauche à droite** pour une énergie `energy` donnée.
+    /// Integrates the wavefunction from **left to right** for a given energy `energy`.
     ///
-    /// Applique la relation de récurrence issue de la discrétisation de l'équation
-    /// de Schrödinger par **différences finies centrées** :
+    /// Applies the recurrence relation obtained by discretizing the Schrödinger
+    /// equation using **centered finite differences**:
     ///
     /// ```text
     /// ψᵢ₊₁ = 2ψᵢ − ψᵢ₋₁ − (2m·dx²/ħ²)(E − V(xᵢ))ψᵢ
     /// ```
     ///
-    /// Les conditions aux limites initiales sont celles d'un **puits infini** :
-    /// `ψ(0) = 0`, `ψ(1) = 0.001` (impulsion de départ arbitraire).
+    /// The initial boundary conditions are those of an **infinite well**:
+    /// `ψ(0) = 0`, `ψ(1) = 0.001` (an arbitrary initial impulse).
     ///
-    /// # Valeur de retour
+    /// # Return value
     ///
-    /// Valeur de `ψ` au dernier point de la grille (`ψ[N-1]`).
-    /// Si la propagation diverge (NaN ou infini), la dernière valeur saine est renvoyée.
+    /// The value of `ψ` at the last grid point (`ψ[N-1]`).
+    /// If propagation diverges (NaN or infinity), the last finite value is returned.
     pub fn integrate_wavefunction(&self, energy: f32, psi: &mut [f32; N]) -> f32 {
         psi[0] = 0.0;
         psi[1] = 0.001;
 
-        // Facteur cinétique : (2·m·dx²) / ħ²
+        // Kinetic factor: (2·m·dx²) / ħ²
         let k_factor = (2.0 * self.mass * self.dx * self.dx) / (self.hbar * self.hbar);
 
         for i in 1..(N - 1) {
@@ -110,7 +101,7 @@ impl<const N: usize> SchrodingerSolver<N> {
                 - psi[i - 1]
                 - k_factor * (energy - self.potential[i]) * psi[i];
 
-            // Protection anti-divergence : évite de corrompre le calcul sur MCU
+            // Prevent divergence from corrupting the calculation on an MCU.
             if psi[i + 1].is_infinite() || psi[i + 1].is_nan() {
                 return psi[i];
             }
@@ -119,18 +110,18 @@ impl<const N: usize> SchrodingerSolver<N> {
         psi[N - 1]
     }
 
-    /// Normalise la fonction d'onde `ψ` selon la condition `∫|ψ|² dx = 1`.
+    /// Normalizes the wavefunction `ψ` according to `∫|ψ|² dx = 1`.
     ///
-    /// L'intégration numérique est effectuée par la **méthode des rectangles**.
-    /// La racine carrée est calculée via
-    /// [`embedded_f32_sqrt::sqrt`] (Newton-Raphson, aucun recours à `libm`).
+    /// Numerical integration uses the **rectangle method**.
+    /// The square root is calculated using
+    /// [`embedded_f32_sqrt::sqrt`] (Newton-Raphson, without `libm`).
     ///
-    /// # Erreurs
+    /// # Errors
     ///
-    /// - `"Erreur mathématique lors du calcul de la norme (NaN/Infinity)"` si
-    ///   la somme produit une valeur non-numérique.
-    /// - `"Impossible de normaliser une fonction d'onde de norme nulle"` si la
-    ///   norme calculée est nulle.
+    /// - `"Mathematical error while calculating the norm (NaN/Infinity)"` if
+    ///   the sum produces a non-numeric value.
+    /// - `"Cannot normalize a wavefunction with zero norm"` if the calculated
+    ///   norm is zero.
     pub fn normalize(&self, psi: &mut [f32; N]) -> Result<(), &'static str> {
         let mut sum = 0.0f32;
 
@@ -139,7 +130,7 @@ impl<const N: usize> SchrodingerSolver<N> {
         }
 
         let norm = sqrt(sum)
-            .map_err(|_| "Erreur mathématique lors du calcul de la norme (NaN/Infinity)")?;
+            .map_err(|_| "Mathematical error while calculating the norm (NaN/Infinity)")?;
 
         if norm > 0.0 {
             for val in psi.iter_mut() {
@@ -147,31 +138,31 @@ impl<const N: usize> SchrodingerSolver<N> {
             }
             Ok(())
         } else {
-            Err("Impossible de normaliser une fonction d'onde de norme nulle")
+            Err("Cannot normalize a wavefunction with zero norm")
         }
     }
 
-    /// Recherche un **état propre** (énergie + fonction d'onde) par la **méthode de tir**.
+    /// Finds an **eigenstate** (energy + wavefunction) using the **shooting method**.
     ///
-    /// L'algorithme effectue une dichotomie binaire sur l'intervalle `[e_min, e_max]`.
-    /// À chaque itération, il intègre `ψ` et analyse la valeur frontière droite pour
-    /// déterminer de quel côté se trouve la valeur propre recherchée.
+    /// The algorithm performs a binary search over the interval `[e_min, e_max]`.
+    /// At each iteration, it integrates `ψ` and examines the right boundary value
+    /// to determine which side contains the sought eigenvalue.
     ///
-    /// 30 itérations donnent une précision de l'ordre de `2⁻³⁰` de l'intervalle
-    /// initial, soit la précision machine du type `f32`.
+    /// 30 iterations provide precision on the order of `2⁻³⁰` of the initial
+    /// interval, corresponding to the machine precision of `f32`.
     ///
     /// # Arguments
     ///
-    /// - `e_min` — borne basse de la plage de recherche (unité cohérente avec `hbar`/`mass`).
-    /// - `e_max` — borne haute de la plage de recherche.
-    /// - `psi`   — tampon mutable où sera écrite la fonction d'onde normalisée.
+    /// - `e_min` — lower bound of the search range (units consistent with `hbar`/`mass`).
+    /// - `e_max` — upper bound of the search range.
+    /// - `psi`   — mutable buffer in which the normalized wavefunction is written.
     ///
-    /// # Valeur de retour
+    /// # Return value
     ///
-    /// - `Ok(energy)` — énergie propre convergée en unité choisie.
-    /// - `Err(msg)`   — si la normalisation finale échoue.
+    /// - `Ok(energy)` — converged eigenenergy in the chosen unit.
+    /// - `Err(msg)`   — if final normalization fails.
     ///
-    /// # Exemple
+    /// # Example
     ///
     /// ```rust
     /// use embedded_schrodinger::SchrodingerSolver;
@@ -181,7 +172,7 @@ impl<const N: usize> SchrodingerSolver<N> {
     /// let mut psi = [0.0f32; N];
     ///
     /// let e1 = solver.find_eigenstate(1.0, 10.0, &mut psi).unwrap();
-    /// // En unités atomiques, E₁ ≈ π²/2 ≈ 4.935
+    /// // In atomic units, E₁ ≈ π²/2 ≈ 4.935
     /// assert!((e1 - 4.935).abs() < 0.3);
     /// ```
     pub fn find_eigenstate(
@@ -196,9 +187,9 @@ impl<const N: usize> SchrodingerSolver<N> {
             e_mid = 0.5 * (e_min + e_max);
             let psi_boundary = self.integrate_wavefunction(e_mid, psi);
 
-            // CORRECTION : logique de bissection corrigée.
-            // ψ_boundary > 0 signifie qu'on est en-dessous de la valeur propre,
-            // donc on relève e_min (et non e_max comme c'était le cas avant).
+            // Corrected bisection logic.
+            // ψ_boundary > 0 means the energy is below the eigenvalue,
+            // so increase e_min (rather than decreasing e_max).
             if psi_boundary > 0.0 {
                 e_min = e_mid;
             } else {
@@ -213,20 +204,20 @@ impl<const N: usize> SchrodingerSolver<N> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Tests unitaires
+// Unit tests
 // ─────────────────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// En unités atomiques (ħ = 1, m = 1), dans un puits infini de largeur L,
-    /// l'énergie du niveau fondamental est :
+    /// In atomic units (ħ = 1, m = 1), the ground-state energy in an
+    /// infinite well of width L is:
     ///   E₁ = π² / (2 L²)
     ///
-    /// Pour L = 1.0 (N·dx = 1.0) : E₁ ≈ 4.9348
+    /// For L = 1.0 (N·dx = 1.0): E₁ ≈ 4.9348
     #[test]
-    fn test_energie_fondamentale_puits_infini() {
+    fn test_infinite_well_ground_state_energy() {
         const N: usize = 200;
         let dx = 1.0 / N as f32;
         let solver = SchrodingerSolver::new([0.0f32; N], dx, 1.0, 1.0);
@@ -234,20 +225,20 @@ mod tests {
 
         let energy = solver
             .find_eigenstate(1.0, 15.0, &mut psi)
-            .expect("find_eigenstate a échoué");
+            .expect("find_eigenstate failed");
 
-        // Référence analytique : π²/2 ≈ 4.9348
+        // Analytical reference: π²/2 ≈ 4.9348
         let e_ref = core::f32::consts::PI * core::f32::consts::PI / 2.0;
         assert!(
             (energy - e_ref).abs() < 0.5,
-            "Énergie fondamentale hors tolérance : {energy} vs {e_ref}"
+            "Ground-state energy out of tolerance: {energy} vs {e_ref}"
         );
     }
 
-    /// La norme de la fonction d'onde normalisée doit être égale à 1
-    /// (à la précision numérique de l'intégration rectangulaire).
+    /// The normalized wavefunction's norm should equal 1
+    /// (to the numerical precision of rectangle-rule integration).
     #[test]
-    fn test_normalisation_norme_unitaire() {
+    fn test_normalization_unit_norm() {
         const N: usize = 200;
         let dx = 1.0 / N as f32;
         let solver = SchrodingerSolver::new([0.0f32; N], dx, 1.0, 1.0);
@@ -255,19 +246,19 @@ mod tests {
 
         solver
             .find_eigenstate(1.0, 15.0, &mut psi)
-            .expect("find_eigenstate a échoué");
+            .expect("find_eigenstate failed");
 
         let norm_sq: f32 = psi.iter().map(|&v| v * v * dx).sum();
         assert!(
             (norm_sq - 1.0).abs() < 1e-3,
-            "La norme au carré devrait être ≈ 1, obtenu : {norm_sq}"
+            "Squared norm should be ≈ 1, got: {norm_sq}"
         );
     }
 
-    /// Un potentiel constant non nul décale l'énergie propre.
-    /// Pour V₀ = 1.0, E₁_décalée ≈ E₁_libre + V₀.
+    /// A nonzero constant potential shifts the eigenenergy.
+    /// For V₀ = 1.0, E₁_shifted ≈ E₁_free + V₀.
     #[test]
-    fn test_potentiel_constant_decalage_energie() {
+    fn test_constant_potential_energy_shift() {
         const N: usize = 200;
         let dx = 1.0 / N as f32;
 
@@ -278,33 +269,33 @@ mod tests {
 
         let e_libre = solver_libre
             .find_eigenstate(1.0, 15.0, &mut psi)
-            .expect("Solver libre a échoué");
+            .expect("Free solver failed");
 
         let e_offset = solver_offset
             .find_eigenstate(2.0, 16.0, &mut psi)
-            .expect("Solver décalé a échoué");
+            .expect("Offset solver failed");
 
         assert!(
             (e_offset - e_libre - 1.0).abs() < 0.5,
-            "Décalage en énergie incorrect : {e_offset} - {e_libre} ≠ 1.0"
+            "Incorrect energy shift: {e_offset} - {e_libre} ≠ 1.0"
         );
     }
 
-    /// Vérifie que la normalisation renvoie une erreur sur un tableau nul.
+    /// Checks that normalization returns an error for an all-zero array.
     #[test]
-    fn test_normalisation_vecteur_nul_retourne_erreur() {
+    fn test_normalization_returns_error_for_zero_vector() {
         const N: usize = 50;
         let solver = SchrodingerSolver::new([0.0f32; N], 0.01, 1.0, 1.0);
         let mut psi = [0.0f32; N];
 
         let result = solver.normalize(&mut psi);
-        assert!(result.is_err(), "Devrait échouer sur une fonction d'onde nulle");
+        assert!(result.is_err(), "Should fail for a zero wavefunction");
     }
 
-    /// Vérifie que `integrate_wavefunction` retourne une valeur finie
-    /// pour une énergie physiquement raisonnable.
+    /// Checks that `integrate_wavefunction` returns a finite value
+    /// for a physically reasonable energy.
     #[test]
-    fn test_integration_produit_valeur_finie() {
+    fn test_integration_produces_finite_value() {
         const N: usize = 100;
         let dx = 0.01;
         let solver = SchrodingerSolver::new([0.0f32; N], dx, 1.0, 1.0);
@@ -313,7 +304,7 @@ mod tests {
         let boundary = solver.integrate_wavefunction(5.0, &mut psi);
         assert!(
             boundary.is_finite(),
-            "La valeur frontière doit être finie, obtenu : {boundary}"
+            "Boundary value should be finite, got: {boundary}"
         );
     }
 }
